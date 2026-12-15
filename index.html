@@ -19,7 +19,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",
 .in{max-width:1240px;margin:0 auto}
 .top{background:var(--lac);color:#eee;padding-bottom:18px;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 28px)}
 .head{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
-h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0;font-weight:700;letter-spacing:.02em}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0 0 6px;font-weight:700;letter-spacing:.02em}
 .sub{color:#a9a6a1;margin:8px 0 14px;font-size:15px}
 button,select,input,.file{font:inherit;font-size:16px}
 .top button,.top select,.file{min-height:44px;background:#262626;color:#eee;border:1px solid #3c3c3c;border-radius:8px;padding:0 14px;cursor:pointer}
@@ -68,6 +68,16 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 .status strong{color:var(--ink)}
 .lyr{background:var(--btn);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
 .lyr textarea{min-height:64px}
+.step{display:flex;gap:14px;align-items:flex-start;margin:30px 0 14px}
+.step:first-of-type{margin-top:22px}
+.num{flex:none;width:38px;height:38px;border-radius:50%;background:var(--hot);color:#fff;display:grid;place-items:center;font-weight:700;font-size:20px;line-height:1}
+.step h2{font-size:22px;line-height:1.2;margin:4px 0 2px;color:#fff}
+.step p{margin:0;font-size:14px;color:#a9a6a1}
+.step.lt h2{color:var(--ink)}.step.lt p{color:var(--mute)}
+.paper .step.lt:first-child{margin-top:0}
+.top .pick.dk{min-height:44px;display:inline-flex;align-items:center;background:#262626;color:#eee;border:1px solid #3c3c3c;border-radius:8px;padding:0 14px;cursor:pointer}
+.more{margin-top:12px}
+.tr .file,.tr .pick{color:#fff;font-size:16px}.tr .pick.dk{color:#eee}
 .auto{background:var(--btn);border:1px solid var(--bd);border-radius:12px;padding:16px 16px 6px;margin-bottom:22px}
 .auto h2{font-size:24px;line-height:1.1;margin:0 0 6px}
 .auto .row{margin-bottom:10px}
@@ -90,12 +100,26 @@ textarea{width:100%;min-height:120px;font:15px/1.5 "Zen Kaku Gothic New",system-
 <body>
 <header class="band top">
  <div class="in">
-  <div class="head">
-   <h1>耳コピ採譜帳</h1>
-   <label class="file">曲を読み込む<input type="file" id="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.flac,.ogg" aria-label="曲を読み込む"></label>
+  <h1>耳コピ採譜帳</h1>
+  <p class="sub">上から順に ①〜⑥ の手順で進めます。</p>
+
+  <div class="step"><span class="num">1</span><div><h2>曲を読み込む</h2><p>曲のファイルか、パソコンのパート分けツールで作ったフォルダを選びます。調・拍子・テンポは自動で入ります。</p></div></div>
+  <div class="tr">
+   <label class="file">曲のファイルを選ぶ<input type="file" id="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.aac,.flac,.ogg" aria-label="曲のファイルを選ぶ"></label>
+   <label class="pick dk">パート分けフォルダを選ぶ<input type="file" id="dirIn" webkitdirectory multiple aria-label="パート分けフォルダを選ぶ"></label>
+   <label class="pick dk">パート分けのファイルを選ぶ<input type="file" id="filesIn" multiple accept=".json,audio/*,.mp3,.m4a,.wav,.flac" aria-label="パート分けのファイルを選ぶ"></label>
   </div>
   <p class="sub" id="fname">mp3・m4a・wav などの音源を選ぶか、この画面にドロップしてください。</p>
-  <div class="wave"><canvas id="wave"></canvas><div id="hint">ここに波形が出ます。<br>クリックでその位置へ、横にドラッグでループ区間を作れます。</div></div>
+  <p class="sub" id="imMsg" style="margin-top:-8px">パート分けフォルダを選ぶと、全パートの下書きと、ボーカルだけ・ベースだけなどの音源がまとめて入ります。</p>
+  <div class="tune">
+   <label><input type="checkbox" id="autoSet" checked> 調・拍子・テンポを自動で決める</label>
+   <label for="ref">原曲の基準ピッチ A=<select id="ref"><option>440</option><option>432</option><option>442</option><option>444</option><option>438</option><option>435</option><option>415</option></select>Hz</label>
+   <label><input type="checkbox" id="fix"> 440Hzに直して聴く</label>
+   <span id="tmsg"></span>
+  </div>
+
+  <div class="step"><span class="num">2</span><div><h2>聴いて確かめる</h2><p>速さを落としたり、波形を横にドラッグしてループしたりしながら聴きます。速さを変えても音の高さは変わりません。</p></div></div>
+  <div class="wave"><canvas id="wave"></canvas><div id="hint">ここに波形が出ます。<br>タップでその位置へ、横にドラッグでループ区間を作れます。</div></div>
   <div class="tr">
    <button id="play">▶ 再生</button>
    <button id="back" aria-label="3秒戻る">−3秒</button>
@@ -108,28 +132,20 @@ textarea{width:100%;min-height:120px;font:15px/1.5 "Zen Kaku Gothic New",system-
    <label for="src" id="srcL" hidden>聴く音<select id="src"></select></label>
    <span id="time">0:00.0 / 0:00.0</span>
   </div>
-  <div class="tune">
-   <span>速さを変えても音の高さは変わりません。</span>
-   <label for="ref">原曲の基準ピッチ A=<select id="ref"><option>440</option><option>432</option><option>442</option><option>444</option><option>438</option><option>435</option><option>415</option></select>Hz</label>
-   <label><input type="checkbox" id="fix"> 440Hzに直して聴く</label>
-   <label><input type="checkbox" id="autoSet" checked> 読み込んだら調・拍子・テンポを自動で決める</label>
-   <span id="tmsg"></span>
-  </div>
   <div class="det" id="det"><b>聴こえている音</b><span class="msg" style="color:#8d8a85">曲を読み込むと、再生位置で鳴っている音がここと鍵盤に出ます。押すとそのまま楽譜に入ります。</span></div>
  </div>
 </header>
 <section class="band kbb">
  <div class="in">
   <div class="kbw" id="kbw"><div id="kb"></div></div>
-  <p class="kbnote">赤く光るのは音源から拾った音の目安です（倍音で1オクターブ上なども光ります）。鍵盤を押すと音が鳴り、選んでいるパートに書き込まれます。</p>
+  <p class="kbnote">赤く光るのは音源から拾った音の目安です（倍音で1オクターブ上なども光ります）。鍵盤を押すと音が鳴り、④で選んでいるパートに書き込まれます。</p>
  </div>
 </section>
 
 <main class="band paper">
  <div class="in">
-  <section class="auto" aria-labelledby="drH">
-   <h2 id="drH">自動で下書き</h2>
-   <p class="msg">読み込んだ曲を解析して、拾った音を楽譜に書き込みます。和音や低音は間違いも多いので、下書きにして聴きながら直してください。ループ区間で作るときは、Aを小節の頭に合わせると拍がそろいます。</p>
+  <div class="step lt"><span class="num">3</span><div><h2>自動で下書きを作る</h2><p>曲を解析して楽譜の下書きを書きます。パート分けフォルダを読み込んだ場合は、もう下書きが入っているので飛ばしてかまいません。</p></div></div>
+  <section class="auto" aria-label="自動で下書き">
    <div class="row">
     <div class="grp"><span>範囲</span><select id="drRange" aria-label="範囲"><option value="all">曲全体</option><option value="loop">ループ区間</option></select></div>
     <div class="grp"><span>書き込み先</span><select id="drTo" aria-label="書き込み先"><option value="pf">ピアノ両手</option><option value="vo">メロディだけ（ボーカル）</option><option value="ba">ベースラインだけ（ベース）</option></select></div>
@@ -141,22 +157,17 @@ textarea{width:100%;min-height:120px;font:15px/1.5 "Zen Kaku Gothic New",system-
     <label class="grp" style="gap:6px"><input type="checkbox" id="drKey" checked style="min-height:auto;width:20px;height:20px"> 調も推定</label>
     <button id="drGo" class="main">下書きを作る</button>
    </div>
-   <p class="msg" id="drMsg"></p>
-   <div class="row" style="border-top:1px solid var(--bd);padding-top:12px;margin-top:4px">
-    <div class="grp"><span>パート分けツールの結果</span>
-     <label class="file" style="min-height:44px;border-radius:8px;padding:0 14px;cursor:pointer">パート分けフォルダを読み込む<input type="file" id="dirIn" webkitdirectory multiple></label>
-     <label class="pick" style="min-height:44px;display:inline-flex;align-items:center;border:1px solid var(--bd);border-radius:8px;padding:0 12px;cursor:pointer;background:var(--btn)">ファイルを選んで読み込む<input type="file" id="filesIn" multiple accept=".json,audio/*,.mp3,.m4a,.wav,.flac"></label>
-    </div>
-   </div>
-   <p class="msg" id="imMsg">パソコン用の「パート分けツール」で作ったフォルダを選ぶと、全パートの下書きと、ボーカルだけ・ベースだけなどの音源がまとめて入ります。</p>
+   <p class="msg" id="drMsg">ループ区間で作るときは、Aを小節の頭に合わせると拍がそろいます。</p>
   </section>
+
+  <div class="step lt"><span class="num">4</span><div><h2>楽譜を見ながら直す</h2><p>直したいパートを選び、間違った音をタップして選んでから、削除や入れ直しをします。音は鍵盤か「聴こえている音」から入れます。</p></div></div>
   <div class="tabs" role="tablist" id="tabs"></div>
   <div class="row" id="trkRow" hidden><div class="grp"><span>書き込むパート</span><select id="trk" aria-label="書き込むパート"></select></div></div>
   <div class="row">
    <div class="grp" id="hands"><span>手</span><button data-h="rh">右手</button><button data-h="lh">左手</button><button data-h="auto">自動</button></div>
    <div class="grp" id="durs"><span>長さ</span></div>
    <div class="grp"><button id="dot" aria-pressed="false">付点</button><button id="chord" aria-pressed="false">和音</button><button id="rest">休符</button></div>
-   <div class="grp"><button id="del">削除</button><button id="undo">元に戻す</button></div>
+   <div class="grp"><button id="del">削除</button><button id="undo">元に戻す</button><button id="clear">このパートを消す</button></div>
   </div>
   <div class="row pads" id="pads" hidden><div class="grp" id="padg"><span>ドラム</span></div></div>
   <div class="lyr" id="lyr" hidden>
@@ -164,35 +175,42 @@ textarea{width:100%;min-height:120px;font:15px/1.5 "Zen Kaku Gothic New",system-
    <textarea id="lyBulk" aria-label="歌詞をまとめて流し込む" placeholder="歌詞をまとめて入れると、選んだ音（未選択なら最初の音）から1文字ずつ割り当てます。英語はスペース区切り、音節は Twin-kle のようにハイフンで分けます。"></textarea>
    <div class="grp" style="margin-top:8px"><button id="lyFill">音符に流し込む</button><button id="lyClear">歌詞を全部消す</button></div>
   </div>
-  <div class="lyr" id="chBox">
-   <div class="row" style="margin-bottom:8px"><div class="grp"><span>コード</span><button id="chAudio" class="main">曲の音からコードを付ける</button><button id="chAuto">楽譜からコードを付ける</button><label class="grp" style="gap:6px"><input type="checkbox" id="chShow" checked style="min-height:auto;width:20px;height:20px"> 楽譜に表示</label></div></div>
-   <input id="chText" aria-label="小節ごとのコード" placeholder="C | Am | F G | C" style="width:100%">
-   <p class="msg" style="margin:6px 0 0">小節ごとに | で区切ります。1小節に2つならスペースで区切ります（例：F G）。ここで直接書き換えられます。Cm7・Gdim・Esus4・Fmaj7・Bm7-5・C/E なども判別します。</p>
-   <p class="msg" id="chMsg" style="margin:4px 0 0"></p>
-  </div>
-  <div class="row">
-   <div class="grp"><span>曲名</span><input id="title" aria-label="曲名"></div>
-   <div class="grp"><span>拍子</span><select id="ts" aria-label="拍子"></select></div>
-   <div class="grp"><span>調</span><select id="key" aria-label="調"></select></div>
-   <div class="grp"><span>テンポ ♩=</span><input id="tempo" type="number" min="30" max="240" inputmode="numeric" aria-label="テンポ"></div>
-   <div class="grp"><span>音色</span><select id="timbre" aria-label="音色"><option value="piano">ピアノ（録音）</option><option value="synth">電子音</option></select><span class="msg" id="tstat"></span></div>
-   <label class="grp" style="gap:6px"><input type="checkbox" id="write" checked style="min-height:auto;width:20px;height:20px"> 鍵盤で書き込む</label>
-  </div>
-  <div class="row">
-   <div class="grp"><button id="pscore" class="main">▶ 楽譜を再生</button><button id="pdf" class="main">表示中の楽譜をPDFで保存</button><button id="abcdl">ABCで保存</button><button id="clear">このパートを消す</button></div>
-  </div>
   <p class="status" id="status"></p>
   <div class="sheet"><div id="paper">楽譜を準備しています…</div></div>
+  <details class="more">
+   <summary>曲名・拍子・調・テンポ・音色を変える</summary>
+   <div class="row" style="margin-top:8px">
+    <div class="grp"><span>曲名</span><input id="title" aria-label="曲名"></div>
+    <div class="grp"><span>拍子</span><select id="ts" aria-label="拍子"></select></div>
+    <div class="grp"><span>調</span><select id="key" aria-label="調"></select></div>
+    <div class="grp"><span>テンポ ♩=</span><input id="tempo" type="number" min="30" max="240" inputmode="numeric" aria-label="テンポ"></div>
+    <div class="grp"><span>音色</span><select id="timbre" aria-label="音色"><option value="piano">ピアノ（録音）</option><option value="synth">電子音</option></select><span class="msg" id="tstat"></span></div>
+    <label class="grp" style="gap:6px"><input type="checkbox" id="write" checked style="min-height:auto;width:20px;height:20px"> 鍵盤で書き込む</label>
+   </div>
+  </details>
   <p class="keys">ショートカット：<kbd>Space</kbd> 音源の再生/停止　<kbd>1</kbd><kbd>2</kbd><kbd>4</kbd><kbd>8</kbd><kbd>6</kbd> 全・2分・4分・8分・16分　<kbd>.</kbd> 付点　<kbd>R</kbd> 休符　<kbd>C</kbd> 和音　<kbd>H</kbd> 右手/左手　<kbd>←</kbd><kbd>→</kbd> 音符を選ぶ　<kbd>Esc</kbd> 選択解除　<kbd>Backspace</kbd> 削除　<kbd>Ctrl</kbd>+<kbd>Z</kbd> 元に戻す</p>
-  <p class="msg">ピアノの音色はMITライセンスのピアノ録音サンプル（tonejs-instruments）を使っています。はじめに入っている「きらきら星」はサンプルです。「このパートを消す」で白紙にできます。ギターとベースは慣例どおり実音より1オクターブ上で記譜します。書いた楽譜はこのブラウザに自動で残ります。</p>
+
+  <div class="step lt"><span class="num">5</span><div><h2>コードを付ける</h2><p>音を直し終わったら、小節の上にコードを付けます。違うところはここで書き換えられます。</p></div></div>
+  <div class="lyr" id="chBox">
+   <div class="row" style="margin-bottom:8px"><div class="grp"><button id="chAudio" class="main">曲の音からコードを付ける</button><button id="chAuto">楽譜からコードを付ける</button><label class="grp" style="gap:6px"><input type="checkbox" id="chShow" checked style="min-height:auto;width:20px;height:20px"> 楽譜に表示</label></div></div>
+   <input id="chText" aria-label="小節ごとのコード" placeholder="C | Am | F G | C" style="width:100%">
+   <p class="msg" style="margin:6px 0 0">小節ごとに | で区切ります。1小節に2つならスペースで区切ります（例：F G）。Cm7・Gdim・Esus4・Fmaj7・Bm7-5・C/E なども判別します。</p>
+   <p class="msg" id="chMsg" style="margin:4px 0 0"></p>
+  </div>
+
+  <div class="step lt"><span class="num">6</span><div><h2>聴き比べて保存する</h2><p>楽譜を再生して原曲と聴き比べ、よければ保存します。表示中のパートだけ、または「全部」でバンドスコアになります。</p></div></div>
+  <div class="row">
+   <div class="grp"><button id="pscore" class="main">▶ 楽譜を再生</button><button id="pdf" class="main">表示中の楽譜をPDFで保存</button><button id="abcdl">ABCで保存</button></div>
+  </div>
   <details>
-   <summary>ABC記譜とバックアップ</summary>
+   <summary>ABC記譜とバックアップ（別の端末に移すとき）</summary>
    <p class="msg">ABC記譜は他の楽譜ソフトに持っていけるテキスト形式です。バックアップコードを別の端末で貼り付けると続きから書けます。</p>
    <textarea id="abcout" readonly aria-label="ABC記譜"></textarea>
    <div class="grp" style="margin:8px 0 16px"><button id="copyAbc">ABCをコピー</button></div>
    <textarea id="bk" aria-label="バックアップコード" placeholder="ここにバックアップコードを貼り付け"></textarea>
    <div class="grp" style="margin-top:8px"><button id="copyBk">バックアップをコピー</button><button id="loadBk">貼り付けたコードを読み込む</button><span class="msg" id="bkmsg"></span></div>
   </details>
+  <p class="msg" style="margin-top:20px">ピアノの音色はMITライセンスのピアノ録音サンプル（tonejs-instruments）を使っています。はじめに入っている「きらきら星」はサンプルで、「このパートを消す」で白紙にできます。ギターとベースは慣例どおり実音より1オクターブ上で記譜します。書いた楽譜はこのブラウザに自動で残ります。</p>
  </div>
 </main>
 <audio id="au" preload="auto"></audio>
