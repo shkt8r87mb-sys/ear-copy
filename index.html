@@ -111,6 +111,7 @@ textarea{width:100%;min-height:120px;font:15px/1.5 "Zen Kaku Gothic New",system-
    <span>速さを変えても音の高さは変わりません。</span>
    <label for="ref">原曲の基準ピッチ A=<select id="ref"><option>440</option><option>432</option><option>442</option><option>444</option><option>438</option><option>435</option><option>415</option></select>Hz</label>
    <label><input type="checkbox" id="fix"> 440Hzに直して聴く</label>
+   <label><input type="checkbox" id="autoSet" checked> 読み込んだら調・拍子・テンポを自動で決める</label>
    <span id="tmsg"></span>
   </div>
   <div class="det" id="det"><b>聴こえている音</b><span class="msg" style="color:#8d8a85">曲を読み込むと、再生位置で鳴っている音がここと鍵盤に出ます。押すとそのまま楽譜に入ります。</span></div>
@@ -279,7 +280,7 @@ function buildABC(bpl,tracks){
  const sc=tracks.map(t=>t=='rh'&&tracks.includes('lh')?'{rh |':t=='lh'&&tracks.includes('rh')?'lh}':t).join(' ').replace('{rh | lh}','{rh | lh}');
  let out=`X:1\nT:${(S.title||'無題').replace(/[\r\n]/g,' ')}\n`;
  if(U.view!='all'&&U.view!='pf')out+=`T:${TRK[U.view].n}\n`;
- out+=`M:${S.ts}\nL:1/16\nQ:1/4=${S.tempo}\n%%score ${sc}\n`;
+ out+=`M:${S.ts}\nL:1/16\nQ:1/4=${S.tempo}\n%%barnumbers 0\n%%measurefont serif 15 bold\n%%score ${sc}\n`;
  tracks.forEach(t=>{out+=`V:${t} clef=${TRK[t].clef}${multi&&TRK[t].ab?` name="${TRK[t].ab}" snm="${TRK[t].ab}"`:''}\n`});
  out+=`K:${S.key}\n`;
  const map={};
@@ -467,7 +468,7 @@ async function loadFile(f,keep){if(!f)return;const kt=keep?T():0,kA=A,kB=B,kL=lo
   const step=Math.max(1,Math.floor(sr/PR)),np=Math.ceil(n/step);peaks=new Float32Array(np*2);let mx=1e-6;
   for(let j=0;j<np;j++){let lo=0,hi=0;for(let i=j*step,e=Math.min(n,i+step);i<e;i++){const v=mono[i];if(v<lo)lo=v;if(v>hi)hi=v}peaks[2*j]=lo;peaks[2*j+1]=hi;mx=Math.max(mx,-lo,hi)}
   for(let j=0;j<peaks.length;j++)peaks[j]/=mx;
-  $('#hint').textContent='';needAna=true;if($('#fix').checked)applyFix()}
+  $('#hint').textContent='';needAna=true;if($('#fix').checked)applyFix();if(!keep&&$('#autoSet').checked)setTimeout(()=>autoSet(f.name),50)}
  catch(err){$('#hint').textContent='波形と音の解析ができない形式でした（再生とループは使えます）。'}}
 function wav(b){const ch=b.numberOfChannels,n=b.length,ab=new ArrayBuffer(44+n*ch*2),v=new DataView(ab),ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
  ws(0,'RIFF');v.setUint32(4,36+n*ch*2,true);ws(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,ch,true);v.setUint32(24,b.sampleRate,true);v.setUint32(28,b.sampleRate*ch*2,true);v.setUint16(32,ch*2,true);v.setUint16(34,16,true);ws(36,'data');v.setUint32(40,n*ch*2,true);
@@ -617,6 +618,22 @@ $('#drGo').onclick=async()=>{const msg=$('#drMsg'),btn=$('#drGo');
   $('#paper').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})}
  catch(e){msg.textContent='解析の途中で止まりました。範囲を短くしてもう一度試してください。'}
  finally{drBusy=false;btn.disabled=false;btn.textContent='下書きを作る'}};
+
+
+/* ---------- auto key / meter / tempo on load ---------- */
+function estMeter(t0,t1,bpm){const{e,hop}=envelope(t0,t1);if(e.length<400)return'4/4';const fl=[0];for(let i=1;i<e.length;i++)fl.push(Math.max(0,Math.log(1e-4+e[i])-Math.log(1e-4+e[i-1])));
+ const L=sr/hop*60/bpm,ac=k=>{const lag=Math.round(k*L);let s=0,c=0;for(let i=lag;i<fl.length;i++){s+=fl[i]*fl[i-lag];c++}return s/c};
+ const a3=ac(3)+ac(6)*.5,a4=ac(4)+ac(8)*.5;return a3>a4*1.12?'3/4':'4/4'}
+async function autoSet(name){if(!mono)return;const dur=mono.length/sr,msg=$('#fname');msg.textContent=name+' — 調・拍子・テンポを調べています…';
+ await new Promise(r=>setTimeout(r,20));
+ try{const tempo=estTempo(0,dur)||S.tempo,ts=estMeter(0,dur,tempo);
+  const mag=new Float64Array(HI+25),ch=new Float64Array(12),n=Math.min(400,Math.max(8,Math.floor(dur/.5)));
+  for(let i=0;i<n;i++){const c=Math.round((i+.5)/n*mono.length)-N/2;magsAt(c,mag);let mx=0;for(let m=LO;m<=HI;m++)if(mag[m]>mx)mx=mag[m];if(mx>1e-6){const p=pick(mag,mx);[...p.rh,...p.lh].forEach(m=>ch[m%12]+=mag[m])}if(i%25==0)await new Promise(r=>setTimeout(r))}
+  const key=estKey(ch)||S.key,kn=KEYS.find(k=>k[0]==key)[1];
+  const blank=!S.title||S.title=='無題'||/サンプル/.test(S.title);
+  edit(()=>{S.tempo=tempo;S.ts=ts;S.key=key;if(blank)S.title=name.replace(/\.[^.]+$/,'')});
+  msg.textContent=`${name} — 自動で設定：${kn}・${ts}拍子・♩=${tempo}（違っていたら下の設定で直せます。「元に戻す」でも戻せます）`}
+ catch(e){msg.textContent=name}}
 
 /* ---------- shortcuts ---------- */
 document.addEventListener('keydown',e=>{const t=e.target;if(/INPUT|SELECT|TEXTAREA/.test(t.tagName))return;
