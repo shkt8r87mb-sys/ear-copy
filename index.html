@@ -109,6 +109,10 @@ textarea{width:100%;min-height:120px;font:15px/1.5 "Zen Kaku Gothic New",system-
    <label class="pick dk">パート分けフォルダを選ぶ<input type="file" id="dirIn" webkitdirectory multiple aria-label="パート分けフォルダを選ぶ"></label>
    <label class="pick dk">パート分けのファイルを選ぶ<input type="file" id="filesIn" multiple accept=".json,audio/*,.mp3,.m4a,.wav,.flac" aria-label="パート分けのファイルを選ぶ"></label>
   </div>
+  <div class="tr" style="margin-top:8px">
+   <button id="sampleBtn">お試し：サンプル曲を読み込む（20秒）</button>
+   <button id="answerBtn" hidden>サンプルの正解の楽譜を見る</button>
+  </div>
   <p class="sub" id="fname">mp3・m4a・wav などの音源を選ぶか、この画面にドロップしてください。</p>
   <p class="sub" id="imMsg" style="margin-top:-8px">パート分けフォルダを選ぶと、全パートの下書きと、ボーカルだけ・ベースだけなどの音源がまとめて入ります。</p>
   <div class="tune">
@@ -410,11 +414,17 @@ $('#lyClear').onclick=()=>edit(()=>S.vo.forEach(e=>delete e.ly));
 const CQ=[['',[0,4,7]],['m',[0,3,7]],['7',[0,4,7,10]],['m7',[0,3,7,10]],['maj7',[0,4,7,11]],['mM7',[0,3,7,11]],['6',[0,4,7,9]],['m6',[0,3,7,9]],['m7-5',[0,3,6,10]],['dim',[0,3,6]],['dim7',[0,3,6,9]],['aug',[0,4,8]],['sus2',[0,2,7]],['sus4',[0,5,7]],['7sus4',[0,5,7,10]],['add9',[0,2,4,7]],['9',[0,2,4,7,10]],['m9',[0,2,3,7,10]],['maj9',[0,2,4,7,11]]];
 const RARE={mM7:.06,maj9:.03,'9':.025,m9:.025,aug:.03,dim7:.02,'6':.02,m6:.02,sus2:.025,add9:.02};
 const pcName=(pc,c)=>{const n=spell(pc+60,c);return n.L+(n.a>0?'#':n.a<0?'b':'')};
-function bestChord(ch,bp,c){let tot=0;for(const v of ch)tot+=v;if(!(tot>0))return'';const n=Math.hypot(...ch);let best=-9,bn='';
- for(let r=0;r<12;r++)for(const[q,iv]of CQ){const w=new Float64Array(12);iv.forEach((x,j)=>w[(r+x)%12]=x==7?.8:1);let dot=0;for(let i=0;i<12;i++)dot+=w[i]*ch[i];
-  const tones=iv.map(x=>(r+x)%12),sc=dot/(n*Math.hypot(...w))-(iv.length-3)*.015-(RARE[q]||0)+(bp==r?.06:bp>=0&&tones.includes(bp)?.02:bp>=0?-.04:0);
-  if(sc>best){best=sc;bn=pcName(r,c)+q+(bp>=0&&bp!=r&&tones.includes(bp)?'/'+pcName(bp,c):'')}}
- return bn}
+function chordScore(ch,bp,r,q,iv){const n=Math.hypot(...ch);if(!(n>0))return-9;const w=new Float64Array(12);iv.forEach(x=>w[(r+x)%12]=x==7?.8:1);let dot=0;for(let i=0;i<12;i++)dot+=w[i]*ch[i];
+ const tones=iv.map(x=>(r+x)%12);return dot/(n*Math.hypot(...w))-(iv.length-3)*.015-(RARE[q]||0)+(bp==r?.13:bp>=0&&tones.includes(bp)?.01:bp>=0?-.08:0)}
+function bestChordObj(ch,bp,c){let tot=0;for(const v of ch)tot+=v;if(!(tot>0))return null;let best=null;
+ for(let r=0;r<12;r++)for(const[q,iv]of CQ){const sc=chordScore(ch,bp,r,q,iv);if(!best||sc>best.sc)best={sc,r,q,iv}}
+ const tones=best.iv.map(x=>(best.r+x)%12);best.name=pcName(best.r,c)+best.q+(bp>=0&&bp!=best.r&&tones.includes(bp)?'/'+pcName(bp,c):'');return best}
+function bestChord(ch,bp,c){const b=bestChordObj(ch,bp,c);return b?b.name:''}
+function barChord(g1,g2,c){const all=g1.ch.map((v,i)=>v+g2.ch[i]),W=bestChordObj(all,g1.bp,c),h1=bestChordObj(g1.ch,g1.bp,c),h2=bestChordObj(g2.ch,g2.bp,c);
+ if(!W)return'';if(!h1||!h2)return W.name;
+ const gain=(h,g)=>h.sc-chordScore(g.ch,g.bp,W.r,W.q,W.iv);
+ const s1=gain(h1,g1)>.06,s2=gain(h2,g2)>.06;if(!s2)return W.name;
+ const second=h2.name,first=s1?h1.name:W.name;return first==second?first:first+' '+second}
 const joinHalves=h=>!h[1]||h[0]==h[1]?h[0]:!h[0]?h[1]:h.join(' ');
 function autoChords(){const{ml}=meter(),c=keyCnt(),half=ml/2,tl=ORDER.filter(t=>t!='dr');let total=0;
  tl.forEach(t=>total=Math.max(total,S[t].reduce((a,e)=>a+e.d,0)));const nb=Math.ceil(total/ml);if(!nb)return null;
@@ -425,17 +435,17 @@ function autoChords(){const{ml}=meter(),c=keyCnt(),half=ml/2,tl=ORDER.filter(t=>
 function startTime(){if(S.t0!=null&&isFinite(S.t0))return S.t0;const{e,hop}=envelope(0,mono.length/sr);const mx=Math.max(...e);const f=e.findIndex(v=>v>.12*mx);return f>0?f*hop/sr:0}
 async function audioChords(){const{ml}=meter(),c=keyCnt(),sec16=60/S.tempo/4,half=ml/2,t0=startTime();
  const total=Math.max(0,...['vo','gt','ba','rh','lh'].map(t=>S[t].reduce((a,e)=>a+e.d,0)));
- let nb=total?Math.ceil(total/ml):Math.floor((mono.length/sr-t0)/(sec16*ml));nb=Math.max(1,Math.min(nb,400));
+ let nb=Math.max(total?Math.ceil(total/ml):0,Math.floor((mono.length/sr-t0)/(sec16*ml)+.1));nb=Math.max(1,Math.min(nb,400));
  const mag=new Float64Array(HI+25),out=[];let gmax=0;const segs=[];
  for(let b=0;b<nb;b++){for(let h=0;h<2;h++){const s=t0+(b*ml+h*half)*sec16,d=half*sec16,ch=new Float64Array(12),low=new Float64Array(12),K=Math.max(1,Math.min(4,Math.round(d/.15)));let en=0;
    for(let k=0;k<K;k++){magsAt(Math.round((s+(.3+.65*(k+.5)/K)*d)*sr)-N/2,mag);
-    for(let m=36;m<=84;m++){const v=Math.max(0,mag[m]-.5*(mag[m-12]||0)-.3*(mag[m-19]||0));ch[m%12]+=v;en+=mag[m]}
-    for(let m=28;m<52;m++)low[m%12]+=Math.max(0,mag[m]-.3*(mag[m-12]||0))}
+    for(let m=36;m<=84;m++){if(mag[m]<(mag[m-1]||0)||mag[m]<(mag[m+1]||0))continue;const v=Math.max(0,mag[m]-.5*(mag[m-12]||0)-.35*(mag[m-19]||0)-.3*(mag[m-24]||0)-.25*(mag[m-28]||0)-.2*(mag[m-31]||0));ch[m%12]+=v;en+=mag[m]}}
+   for(const fr of [.1,.22,.34]){magsAt(Math.round((s+fr*d)*sr)-N/2,mag);for(let m=28;m<52;m++){if(mag[m]<(mag[m-1]||0)||mag[m]<(mag[m+1]||0))continue;low[m%12]+=Math.max(0,mag[m]-.3*(mag[m-12]||0))}}
    let bp=-1,bv=0,lt=0;for(let i=0;i<12;i++){lt+=low[i];if(low[i]>bv){bv=low[i];bp=i}}if(bv<.35*lt)bp=-1;
    segs.push({ch,bp,en});gmax=Math.max(gmax,en)}
   if(b%8==0){$('#chMsg').textContent=`曲の音を調べています… ${Math.round(b/nb*100)}%`;await new Promise(r=>setTimeout(r))}}
- const nm2=segs.map(g=>g.en<.08*gmax?'':bestChord(g.ch,g.bp,c));
- for(let b=0;b<nb;b++)out.push(joinHalves([nm2[2*b],nm2[2*b+1]]));return out}
+ const quiet=g=>g.en<.08*gmax;
+ for(let b=0;b<nb;b++){const g1=segs[2*b],g2=segs[2*b+1];out.push(quiet(g1)&&quiet(g2)?'':quiet(g2)?bestChord(g1.ch,g1.bp,c):quiet(g1)?bestChord(g2.ch,g2.bp,c):barChord(g1,g2,c))}return out}
 $('#chAudio').onclick=async()=>{const m=$('#chMsg'),btn=$('#chAudio');if(!mono){m.textContent='先に「曲を読み込む」で音源を入れてください。';return}
  btn.disabled=true;try{const r=await audioChords();edit(()=>{S.chords=r;S.showCh=true});m.textContent='曲の音からコードを付けました。小節の頭がずれているときは、先に「自動で下書き」を作ると合いやすくなります。'}catch(e){m.textContent='コードを調べられませんでした。'}btn.disabled=false};
 $('#chAuto').onclick=()=>{const r=autoChords();if(!r){$('#chText').value='';return}edit(()=>{S.chords=r;S.showCh=true})};
@@ -529,7 +539,7 @@ async function applyFix(){const want=$('#fix').checked&&REF!==440,msg=$('#tmsg')
 $('#ref').onchange=e=>{REF=+e.target.value;if(fixURL){URL.revokeObjectURL(fixURL);fixURL=null}if(rr!==1)rr=1;applyFix();setA4();needAna=true};
 $('#fix').onchange=applyFix;
 $('#file').onchange=e=>{STEMS={};$('#srcL').hidden=true;loadFile(e.target.files[0])};
-let STEMS={};const SRCN=[['orig','原曲'],['vo','ボーカルだけ'],['dr','ドラムだけ'],['ba','ベースだけ'],['ot','その他だけ（ピアノ・ギターなど）']];
+let STEMS={};const SRCN=[['orig','原曲'],['vo','ボーカル（メロディ）だけ'],['dr','ドラムだけ'],['ba','ベースだけ'],['ot','その他だけ（ピアノ・ギターなど）']];
 function stemKey(n){n=n.toLowerCase();return/原曲|original|mix/.test(n)?'orig':/ボーカル|vocal/.test(n)?'vo':/ドラム|drum/.test(n)?'dr':/ベース|bass/.test(n)?'ba':/その他|other/.test(n)?'ot':null}
 async function importFiles(list){const files=[...list],msg=$('#imMsg');let score=null,bad=false;const st={};
  for(const f of files){if(/\.json$/i.test(f.name)){try{const v=JSON.parse(await f.text());if(valid(v))score=fix(v);else bad=true}catch(e){bad=true}}
@@ -672,9 +682,24 @@ async function autoSet(name){if(!mono)return;const dur=mono.length/sr,msg=$('#fn
   for(let i=0;i<n;i++){const c=Math.round((i+.5)/n*mono.length)-N/2;magsAt(c,mag);let mx=0;for(let m=LO;m<=HI;m++)if(mag[m]>mx)mx=mag[m];if(mx>1e-6){const p=pick(mag,mx);[...p.rh,...p.lh].forEach(m=>ch[m%12]+=mag[m])}if(i%25==0)await new Promise(r=>setTimeout(r))}
   const key=estKey(ch)||S.key,kn=KEYS.find(k=>k[0]==key)[1];
   const blank=!S.title||S.title=='無題'||/サンプル/.test(S.title);
-  edit(()=>{S.tempo=tempo;S.ts=ts;S.key=key;delete S.t0;if(blank)S.title=name.replace(/\.[^.]+$/,'')});
+  edit(()=>{S.tempo=tempo;S.ts=ts;S.key=key;delete S.t0;if(blank)S.title=name.replace(/\.[^.]+$/,'').replace(/^原曲[ _]?|[ _]?mix$/i,'')});
   msg.textContent=`${name} — 自動で設定：${kn}・${ts}拍子・♩=${tempo}（違っていたら下の設定で直せます。「元に戻す」でも戻せます）`}
  catch(e){msg.textContent=name}}
+
+
+/* ---------- sample song ---------- */
+$('#sampleBtn').onclick=async()=>{const msg=$('#imMsg'),btn=$('#sampleBtn');btn.disabled=true;msg.textContent='サンプル曲を読み込んでいます…';
+ try{const names=[['mix','はじめの一歩 mix'],['vocals','vocals'],['drums','drums'],['bass','bass'],['other','other']],files=[];
+  for(const[n,f]of names){const r=await fetch(`sample/${n}.mp3`);if(!r.ok)throw 0;files.push(new File([await r.blob()],`${f}.mp3`,{type:'audio/mpeg'}))}
+  if(/サンプル|無題/.test(S.title||'無題'))S.title='無題';
+  await importFiles(files);$('#answerBtn').hidden=false;
+  msg.textContent='オリジナルのサンプル曲「はじめの一歩」を読み込みました。②の「聴く音」でメロディ・ベース・ドラム・ピアノを1つずつ聴けます。③で下書きを作り、答え合わせは「サンプルの正解の楽譜を見る」で。'}
+ catch(e){msg.textContent='サンプル曲を読み込めませんでした。通信状態を確かめてもう一度押してください。'}
+ btn.disabled=false};
+$('#answerBtn').onclick=async()=>{const msg=$('#imMsg');try{const r=await fetch('sample/answer.json');if(!r.ok)throw 0;
+  await importFiles([new File([await r.blob()],'answer.json',{type:'application/json'})]);
+  msg.textContent='サンプル曲の正解の楽譜を表示しました（④の「全部」で全パートが見られます）。「元に戻す」で自分の楽譜に戻せます。'}
+ catch(e){msg.textContent='正解の楽譜を読み込めませんでした。'}};
 
 /* ---------- shortcuts ---------- */
 document.addEventListener('keydown',e=>{const t=e.target;if(/INPUT|SELECT|TEXTAREA/.test(t.tagName))return;
